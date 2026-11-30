@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Accessory filter.
+
+    Values are PARSED AS REGULAR EXPRESSIONS on some Android versions, so ".*"
+    matches any manufacturer/model/version. This is what makes the activity a
+    valid USB accessory handler for AOA devices such as car head units.
+-->
+<resources>
+    <usb-accessory
+        manufacturer=".*"
+        model=".*"
+        version=".*" />
+</resources>
