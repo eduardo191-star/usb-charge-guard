@@ -23,6 +23,7 @@
     <!-- Package visibility (Android 11+) so we can check Android Auto. -->
     <queries>
         <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <application
@@ -91,6 +92,7 @@
         <!--
             Shizuku binder bridge. Must live inside this package and be
             exported so Shizuku can hand over the privileged binder.
+            See https://github.com/RikkaApps/Shizuku/blob/master/api/README.md
         -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
@@ -101,6 +103,5 @@
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
-
 
 </manifest>
