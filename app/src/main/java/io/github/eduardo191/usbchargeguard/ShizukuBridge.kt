@@ -1,16 +1,18 @@
 package io.github.eduardo191.usbchargeguard
 
-import android.Manifest
 import android.content.ComponentName
 import android.content.ServiceConnection
-import android.content.pm.PackageManager
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import rikka.shizuku.Shizuku
 
 /**
- * Binds [UsbGuardService] through Shizuku, which runs it as uid 2000 (shell)
- * or uid 0 (root). That is the supported way for a non-rooted app to run
- * `svc` / `pm` commands with elevated privileges.
+ * Binds [UsbGuardService] through Shizuku.
+ *
+ * Shizuku runs the service as uid 2000 (or 0), which is what makes `svc usb
+ * setFunctions` work without root. The binder arrives asynchronously, so
+ * callers use [whenReady] instead of assuming [guard] is already bound.
  */
 object ShizukuBridge {
 
@@ -19,7 +21,8 @@ object ShizukuBridge {
     @Volatile
     private var guard: IUsbGuard? = null
 
-    private var bound = false
+    private var binding = false
+    private val main = Handler(Looper.getMainLooper())
 
     private fun serviceArgs() = Shizuku.UserServiceArgs(
         ComponentName(BuildConfig.APPLICATION_ID, UsbGuardService::class.java.name)
@@ -32,12 +35,13 @@ object ShizukuBridge {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             guard = binder?.let { IUsbGuard.Stub.asInterface(it) }
-            GuardLog.i("UsbGuardService connected: guard=$guard")
+            binding = false
+            GuardLog.i("UsbGuardService connected (binder=${binder != null})")
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             guard = null
-            bound = false
+            binding = false
             GuardLog.i("UsbGuardService disconnected")
         }
     }
@@ -56,26 +60,52 @@ object ShizukuBridge {
 
     fun bind() {
         if (!hasPermission()) return
-        if (bound && guard != null) return
+        if (guard != null || binding) return
+        binding = true
         runCatching {
             Shizuku.bindUserService(serviceArgs(), connection)
-            bound = true
-        }.onFailure { GuardLog.e("bindUserService failed", it) }
+        }.onFailure {
+            binding = false
+            GuardLog.e("bindUserService failed", it)
+        }
+    }
+
+    /**
+     * Calls [block] as soon as the guard binder is available.
+     * Gives up after [attempts] * [delayMs] and invokes [onFailure].
+     */
+    fun whenReady(
+        attempts: Int = 12,
+        delayMs: Long = 400L,
+        onFailure: (() -> Unit)? = null,
+        block: (IUsbGuard) -> Unit
+    ) {
+        whenReadyInternal(attempts, delayMs, onFailure, block)
+    }
+
+    private fun whenReadyInternal(
+        remaining: Int,
+        delayMs: Long,
+        onFailure: (() -> Unit)?,
+        block: (IUsbGuard) -> Unit
+    ) {
+        val current = guard
+        if (current != null) {
+            runCatching { block(current) }
+            return
+        }
+
+        if (remaining <= 0) {
+            GuardLog.e("Guard binder never arrived")
+            onFailure?.invoke()
+            return
+        }
+
+        bind()
+        main.postDelayed({
+            whenReadyInternal(remaining - 1, delayMs, onFailure, block)
+        }, delayMs)
     }
 
     fun guard(): IUsbGuard? = guard
-
-    /** Runtime notification permission is only cosmetic; ignore failures. */
-    fun requestNotificationPermission(activity: android.app.Activity, code: Int) {
-        runCatching {
-            @Suppress("DEPRECATION")
-            if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                activity.requestPermissions(
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS), code
-                )
-            }
-        }
-    }
 }

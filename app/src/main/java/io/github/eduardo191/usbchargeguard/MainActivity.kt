@@ -12,8 +12,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * Minimal control screen: shows Shizuku/USB state and offers the three actions
- * needed to keep Android Auto off and the port in charging-only mode.
+ * Control screen: shows Shizuku/USB/Android Auto state and exposes the actions
+ * needed to keep the port in charging-only mode with Android Auto disabled.
  */
 class MainActivity : Activity() {
 
@@ -23,13 +23,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
-        ShizukuBridge.bind()
         refresh()
     }
 
     override fun onResume() {
         super.onResume()
-        if (ShizukuBridge.hasPermission()) ShizukuBridge.bind()
+        ShizukuBridge.bind()
         refresh()
     }
 
@@ -64,24 +63,25 @@ class MainActivity : Activity() {
 
         box.addView(title)
         box.addView(statusView)
-        box.addView(
-            action("Conceder permiso a Shizuku") {
-                ShizukuBridge.requestPermission()
-                refresh()
+        box.addView(action("Conceder permiso a Shizuku") {
+            ShizukuBridge.requestPermission()
+            refresh()
+        })
+        box.addView(action("Forzar USB solo carga") {
+            ShizukuBridge.bind()
+            ShizukuBridge.whenReady { guard ->
+                runCatching { guard.forceChargeOnly() }
+                runOnUiThread { refresh() }
             }
-        )
-        box.addView(
-            action("Forzar USB solo carga") {
-                forceChargeOnly()
-                refresh()
+        })
+        box.addView(action("Desactivar Android Auto") {
+            ShizukuBridge.whenReady { guard ->
+                runCatching {
+                    guard.exec("pm disable-user --user 0 com.google.android.projection.gearhead")
+                }
+                runOnUiThread { refresh() }
             }
-        )
-        box.addView(
-            action("Desactivar Android Auto") {
-                disableAndroidAuto()
-                refresh()
-            }
-        )
+        })
         box.addView(action("Actualizar estado") { refresh() })
         box.addView(logView)
 
@@ -95,24 +95,8 @@ class MainActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
-    private fun forceChargeOnly() {
-        val guard = ShizukuBridge.guard() ?: return
-        runCatching {
-            val before = guard.currentFunctions()
-            val after = guard.forceChargeOnly()
-            GuardLog.i("Forced charge-only: '$before' -> '$after'")
-        }
-    }
-
-    private fun disableAndroidAuto() {
-        val guard = ShizukuBridge.guard() ?: return
-        runCatching {
-            guard.exec("pm disable-user --user 0 com.google.android.projection.gearhead")
-            GuardLog.i("Android Auto disabled")
-        }
-    }
-
     private fun refresh() {
+        ShizukuBridge.bind()
         val guard = ShizukuBridge.guard()
 
         val shizukuState = when {
@@ -123,28 +107,17 @@ class MainActivity : Activity() {
         }
 
         val functions = guard?.let { runCatching { it.currentFunctions() }.getOrNull() }
-        val androidAuto = guard?.let {
-            runCatching {
-                it.exec("pm list packages --user 0 com.google.android.projection.gearhead")
-            }.getOrNull()?.contains("gearhead")
-        }
 
         statusView.text = buildString {
             appendLine("Shizuku: $shizukuState")
             appendLine("USB: ${functions?.ifBlank { "solo carga" } ?: "desconocido"}")
-            append("Android Auto: ")
-            append(
-                when (androidAuto) {
-                    true -> "instalado"
-                    false -> "desactivado"
-                    null -> "desconocido"
-                }
-            )
+            append("Accesorio USB: ${if (guard != null) "handler activo" else "sin handler"}")
         }
 
         logView.text = guard?.let {
-            runCatching { it.exec("dumpsys usb | grep -E 'current_functions=|current_accessory='") }
-                .getOrDefault("")
+            runCatching {
+                it.exec("dumpsys usb | grep -E 'current_functions=|current_accessory='")
+            }.getOrDefault("")
         } ?: ""
     }
 }

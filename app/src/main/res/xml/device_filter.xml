@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Device filter: matches any USB device. Used as a secondary handler so the
-    app also covers the USB_DEVICE_ATTACHED path on some head units.
+    Device filter with no class/vendor/product attributes => matches every USB
+    device. Same rationale as accessory_filter.xml: DeviceFilter.matches()
+    compares exact values, so an empty element is the wildcard.
 -->
 <resources>
     <usb-device />

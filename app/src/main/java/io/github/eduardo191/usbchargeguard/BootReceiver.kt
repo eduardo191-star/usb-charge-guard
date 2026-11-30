@@ -5,9 +5,9 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * After a reboot, re-apply charging-only mode when Shizuku is already running.
- * If Shizuku is not started yet this is a no-op; the guard is re-applied the
- * next time the car connects (see [AccessorySinkActivity]).
+ * Re-applies charging-only mode after a reboot when Shizuku is already up.
+ * If the Shizuku server is not running yet this is a harmless no-op; the guard
+ * is applied again the next time the car is plugged in.
  */
 class BootReceiver : BroadcastReceiver() {
 
@@ -19,19 +19,21 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
-        GuardLog.i("Boot received: ${intent.action}")
+        GuardLog.i("Boot received: $action")
 
-        if (!ShizukuBridge.isShizukuReady() || !ShizukuBridge.hasPermission()) {
+        if (!ShizukuBridge.hasPermission()) {
             GuardLog.i("Shizuku not ready at boot, skipping")
             return
         }
 
         ShizukuBridge.bind()
-        val guard = ShizukuBridge.guard() ?: return
-        runCatching {
-            GuardLog.i("USB functions at boot: ${guard.currentFunctions()}")
-            if (guard.currentFunctions().contains("accessory")) {
-                guard.forceChargeOnly()
+        ShizukuBridge.whenReady(attempts = 5, onFailure = null) { guard ->
+            runCatching {
+                val state = guard.currentFunctions()
+                GuardLog.i("USB functions at boot: '$state'")
+                if (state.isNotBlank() && !state.contains("accessory")) {
+                    guard.forceChargeOnly()
+                }
             }
         }
     }

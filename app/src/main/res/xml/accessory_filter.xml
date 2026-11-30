@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Accessory filter.
+    Accessory filter: declare NO attributes on purpose.
 
-    Values are PARSED AS REGULAR EXPRESSIONS on some Android versions, so ".*"
-    matches any manufacturer/model/version. This is what makes the activity a
-    valid USB accessory handler for AOA devices such as car head units.
+    android.hardware.usb.AccessoryFilter.matches() compares strings with
+    String.equals(), NOT regular expressions:
+
+        if (mManufacturer != null && !acc.getManufacturer().equals(mManufacturer)) return false;
+        if (mModel != null && !acc.getModel().equals(mModel)) return false;
+        if (mVersion != null && !mVersion.equals(acc.getVersion())) return false;
+
+    A filter of ".*" therefore never matches a real accessory, which is why the
+    activity did not become the handler. Leaving every attribute out keeps
+    mManufacturer/mModel/mVersion null, which makes the filter match ANY
+    accessory (the car advertises manufacturer=Android, model=Android Auto).
 -->
 <resources>
-    <usb-accessory
-        manufacturer=".*"
-        model=".*"
-        version=".*" />
+    <usb-accessory />
 </resources>

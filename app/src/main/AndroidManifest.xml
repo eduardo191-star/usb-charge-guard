@@ -90,6 +90,17 @@
         </receiver>
 
         <!--
+            Remote service executed by Shizuku as uid 2000 (shell) or root.
+            Without this declaration bindUserService() cannot start it and the
+            guard silently does nothing.
+        -->
+        <service
+            android:name=".UsbGuardService"
+            android:directBootAware="true"
+            android:exported="false"
+            tools:ignore="ExportedService" />
+
+        <!--
             Shizuku binder bridge. Must live inside this package and be
             exported so Shizuku can hand over the privileged binder.
             See https://github.com/RikkaApps/Shizuku/blob/master/api/README.md
