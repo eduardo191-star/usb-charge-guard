@@ -20,6 +20,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Package visibility (Android 11+) so we can check Android Auto. -->
+    <queries>
+        <package android:name="com.google.android.projection.gearhead" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -94,10 +99,7 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="moe.shizuku.manager.permission.API_V23" />
-
-        <!-- Package visibility (Android 11+) so we can check Android Auto. -->
-        <queries>
-            <package android:name="com.google.android.projection.gearhead" />
-        </queries>
     </application>
+
+
 </manifest>
